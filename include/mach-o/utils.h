@@ -21,6 +21,7 @@
 #define _MACH_O_UTILS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <mach/machine.h>
 #include <Availability.h>
@@ -47,6 +48,31 @@ __API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
 // its architecture is unknown.
 extern const char* _Nullable macho_arch_name_for_mach_header(const struct mach_header* _Nullable mh)
 __API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
+
+#ifdef __BLOCKS__
+// Calls the block for each slice of a Mach-O or universal file: once for a
+// thin Mach-O file, once per architecture for a universal file. Setting *stop
+// ends the iteration. The slice is only mapped while the block runs. Returns 0,
+// or ENOENT/EACCES (path), EFTYPE (not Mach-O or universal) or EBADMACHO
+// (malformed).
+extern int macho_for_each_slice(const char* _Nonnull path, void (^ _Nullable callback)(const struct mach_header* _Nonnull slice, uint64_t sliceFileOffset, size_t size, bool* _Nonnull stop))
+__API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
+
+// Same as macho_for_each_slice() for an open, mmap()able descriptor.
+extern int macho_for_each_slice_in_fd(int fd, void (^ _Nullable callback)(const struct mach_header* _Nonnull slice, uint64_t sliceFileOffset, size_t size, bool* _Nonnull stop))
+__API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
+
+// Calls the block once with the slice that would be loaded: the one the kernel
+// would execute for a main executable, the one dyld would load otherwise.
+// Returns 0 when there is such a slice, EBADARCH when no slice is loadable,
+// and the errors of macho_for_each_slice() otherwise.
+extern int macho_best_slice(const char* _Nonnull path, void (^ _Nullable bestSlice)(const struct mach_header* _Nonnull slice, uint64_t sliceFileOffset, size_t sliceSize))
+__API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
+
+// Same as macho_best_slice() for an open, mmap()able descriptor.
+extern int macho_best_slice_in_fd(int fd, void (^ _Nullable bestSlice)(const struct mach_header* _Nonnull slice, uint64_t sliceFileOffset, size_t sliceSize))
+__API_AVAILABLE(macos(13.0), ios(16.0), tvos(16.0), watchos(8.0));
+#endif // __BLOCKS__
 
 #ifdef __cplusplus
 }
