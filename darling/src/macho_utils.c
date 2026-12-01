@@ -120,6 +120,16 @@ static int check_slice(const uint8_t* p, uint64_t size)
 	return 0;
 }
 
+static bool is_macho(const uint8_t* p, uint64_t size)
+{
+	uint32_t magic;
+
+	if (size < sizeof(magic))
+		return false;
+	memcpy(&magic, p, sizeof(magic));
+	return magic == MH_MAGIC || magic == MH_MAGIC_64;
+}
+
 static int for_each_slice_in_map(const uint8_t* base, uint64_t size,
 	void (^callback)(const struct mach_header* slice, uint64_t offset, size_t size, bool* stop))
 {
@@ -144,7 +154,6 @@ static int for_each_slice_in_map(const uint8_t* base, uint64_t size,
 			for (uint32_t i = 0; i < count && !stop; i++) {
 				const uint8_t* entry = base + sizeof(struct fat_header) + i * entry_size;
 				uint64_t offset, slice_size;
-				int err;
 
 				if (is64) {
 					const struct fat_arch_64* a = (const struct fat_arch_64*) entry;
@@ -157,8 +166,8 @@ static int for_each_slice_in_map(const uint8_t* base, uint64_t size,
 				}
 				if (offset > size || slice_size > size - offset)
 					return EBADMACHO;
-				err = check_slice(base + offset, slice_size);
-				if (err != 0)
+				// Slices of a universal static library are archives, not Mach-O images.
+				if (is_macho(base + offset, slice_size) && check_slice(base + offset, slice_size) != 0)
 					return EBADMACHO;
 				if (pass == 1 && callback != NULL)
 					callback((const struct mach_header*) (base + offset), offset, (size_t) slice_size, &stop);
@@ -284,7 +293,7 @@ static int best_slice_in_map(const uint8_t* base, uint64_t size,
 	__block int best_rank = 0;
 
 	int err = for_each_slice_in_map(base, size, ^(const struct mach_header* slice, uint64_t offset, size_t slice_size, bool* stop) {
-		int rank = slice_rank(slice);
+		int rank = is_macho((const uint8_t*) slice, slice_size) ? slice_rank(slice) : 0;
 		if (rank > best_rank) {
 			best = slice;
 			best_offset = offset;
